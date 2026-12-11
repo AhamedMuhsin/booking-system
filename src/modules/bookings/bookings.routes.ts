@@ -8,6 +8,7 @@ import {
   createBookingSchema,
   idempotencyKeySchema,
 } from "./bookings.schemas.js";
+import { bookingLimiter } from "../../middleware/rateLimit.js";
 import * as bookingsService from "./bookings.service.js";
 
 export const bookingsRouter = Router();
@@ -15,6 +16,7 @@ export const bookingsRouter = Router();
 bookingsRouter.post(
   "/events/:id/bookings",
   authenticate,
+  bookingLimiter,
   asyncHandler(async (req, res) => {
     const eventId = eventIdSchema.parse(req.params.id);
     const { seatCount } = createBookingSchema.parse(req.body);
