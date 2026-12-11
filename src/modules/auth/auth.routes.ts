@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { authenticate, requireRole } from "../../middleware/auth.js";
+import { authenticate } from "../../middleware/auth.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { loginSchema, registerSchema } from "./auth.schemas.js";
 import * as authService from "./auth.service.js";
@@ -30,8 +30,3 @@ authRouter.get(
     res.json(await authService.getUserById(req.user!.id));
   })
 );
-
-// TEMPORARY: used only to test admin protection. Delete in Step 4.
-authRouter.get("/admin-ping", authenticate, requireRole("admin"), (_req, res) => {
-  res.json({ ok: true });
-});
