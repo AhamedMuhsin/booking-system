@@ -66,9 +66,12 @@ export async function createBooking(
     });
     return { booking, created: true };
   } catch (err) {
-    // Two identical requests raced: the unique constraint stopped the second one
-    // (its transaction rolled back, so its seats were never taken)
-    if ((err as { code?: string }).code === "23505") {
+    // Same-key requests that raced: the loser either hit the unique constraint (23505)
+    // or found the seats already taken by the winner (409). Either way, if a booking
+    // already exists for this key, return it instead of an error.
+    const isDuplicateKey = (err as { code?: string }).code === "23505";
+    const isConflict = err instanceof AppError && err.status === 409;
+    if (isDuplicateKey || isConflict) {
       const winner = await findByIdempotencyKey(userId, idempotencyKey);
       if (winner) return { booking: winner, created: false };
     }

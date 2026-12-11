@@ -8,7 +8,8 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "migrate": "tsx src/db/migrate.ts",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "test:concurrency": "tsx tests/concurrency/oversell.ts"
   },
   "keywords": [],
   "author": "",
