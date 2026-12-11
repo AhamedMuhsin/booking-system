@@ -1,0 +1,4 @@
+ALTER TABLE bookings
+  ADD COLUMN unit_price NUMERIC(10,2) NOT NULL DEFAULT 0 CHECK (unit_price >= 0);
+
+ALTER TABLE bookings ALTER COLUMN unit_price DROP DEFAULT;
