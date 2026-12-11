@@ -11,7 +11,8 @@
     "start": "node dist/server.js",
     "test:concurrency": "tsx tests/concurrency/oversell.ts",
     "worker": "tsx watch src/worker.ts",
-    "smoke": "tsx tests/smoke/book-and-pay.ts"
+    "smoke": "tsx tests/smoke/book-and-pay.ts",
+    "seed:admin": "tsx src/db/seedAdmin.ts"
   },
   "keywords": [],
   "author": "",

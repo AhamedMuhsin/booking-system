@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: booking
+          POSTGRES_PASSWORD: booking
+          POSTGRES_DB: booking
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U booking"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgres://booking:booking@localhost:5432/booking
+      REDIS_URL: redis://localhost:6379
+      # Throwaway values that exist only inside this CI run, never real secrets
+      JWT_SECRET: ci-only-secret-0123456789abcdef0123456789abcdef
+      ADMIN_EMAIL: admin@example.com
+      ADMIN_PASSWORD: ci-admin-password
+      RATE_LIMIT_ENABLED: "false"
+      BOOKING_HOLD_SECONDS: "600"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check and build
+        run: npm run build
+
+      - name: Run migrations
+        run: npm run migrate
+
+      - name: Seed admin user
+        run: npm run seed:admin
+
+      - name: Start API and worker
+        run: |
+          nohup node dist/server.js > api.log 2>&1 &
+          nohup node dist/worker.js > worker.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:3000/health && exit 0
+            sleep 1
+          done
+          echo "API did not become healthy"
+          exit 1
+
+      - name: Smoke test (book, pay, email)
+        run: |
+          npm run smoke
+          sleep 3
+          grep -q "\[email\]" worker.log
+
+      - name: Concurrency test
+        run: npm run test:concurrency
+
+      - name: Show logs on failure
+        if: failure()
+        run: |
+          echo "=== api.log ==="; tail -n 100 api.log || true
+          echo "=== worker.log ==="; tail -n 100 worker.log || true
