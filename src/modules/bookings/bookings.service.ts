@@ -2,8 +2,8 @@ import { pool } from "../../config/db.js";
 import { withTransaction } from "../../db/withTransaction.js";
 import { AppError } from "../../utils/AppError.js";
 import { randomUUID } from "node:crypto";
-
-const HOLD_MINUTES = 10;
+import { env } from "../../config/env.js";
+import { enqueueConfirmationEmail, scheduleExpiry } from "../../jobs/queues.js";
 
 function toDto(r: Record<string, any>) {
   return {
@@ -58,12 +58,13 @@ export async function createBooking(
       const { rows } = await client.query(
         `INSERT INTO bookings
            (user_id, event_id, seat_count, unit_price, expires_at, idempotency_key)
-         VALUES ($1, $2, $3, $4, now() + make_interval(mins => $5::int), $6)
+         VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5::int), $6)
          RETURNING *`,
-        [userId, eventId, seatCount, seat.rows[0].price, HOLD_MINUTES, idempotencyKey]
+        [userId, eventId, seatCount, seat.rows[0].price, env.bookingHoldSeconds, idempotencyKey]
       );
       return toDto(rows[0]);
     });
+    await scheduleExpiry(booking.id);
     return { booking, created: true };
   } catch (err) {
     // Same-key requests that raced: the loser either hit the unique constraint (23505)
@@ -80,7 +81,7 @@ export async function createBooking(
 }
 
 export async function payBooking(userId: number, bookingId: number) {
-  return withTransaction(async (client) => {
+  const booking = await withTransaction(async (client) => {
     // FOR UPDATE locks this booking row so a cancel or double-pay must wait
     const { rows } = await client.query(
       `SELECT *, (expires_at <= now()) AS is_expired
@@ -106,6 +107,8 @@ export async function payBooking(userId: number, bookingId: number) {
     );
     return toDto(updated.rows[0]);
   });
+  await enqueueConfirmationEmail(booking.id);
+  return booking;
 }
 
 export async function cancelBooking(userId: number, bookingId: number) {
@@ -146,4 +149,42 @@ export async function listMyBookings(userId: number) {
     ...toDto(r),
     event: { title: r.event_title, startsAt: r.event_starts_at },
   }));
+}
+
+// Releases one expired hold. Safe to call repeatedly and concurrently.
+export async function expireBooking(bookingId: number): Promise<boolean> {
+  return withTransaction(async (client) => {
+    // The row lock makes this safe against a payment landing at the same moment:
+    // if pay commits first, the row is no longer PENDING and we do nothing.
+    const { rows } = await client.query(
+      `SELECT * FROM bookings
+        WHERE id = $1 AND status = 'PENDING' AND expires_at <= now()
+          FOR UPDATE`,
+      [bookingId]
+    );
+    const b = rows[0];
+    if (!b) return false;
+
+    await client.query(
+      "UPDATE events SET available_seats = available_seats + $1 WHERE id = $2",
+      [b.seat_count, b.event_id]
+    );
+    await client.query("UPDATE bookings SET status = 'EXPIRED' WHERE id = $1", [bookingId]);
+    return true;
+  });
+}
+
+// The safety net: finds any expired holds the delayed jobs missed
+export async function sweepExpiredBookings(): Promise<number> {
+  const { rows } = await pool.query(
+    `SELECT id FROM bookings
+      WHERE status = 'PENDING' AND expires_at <= now()
+      ORDER BY expires_at
+      LIMIT 100`
+  );
+  let released = 0;
+  for (const r of rows) {
+    if (await expireBooking(Number(r.id))) released++;
+  }
+  return released;
 }

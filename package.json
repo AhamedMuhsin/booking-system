@@ -9,15 +9,19 @@
     "build": "tsc",
     "migrate": "tsx src/db/migrate.ts",
     "start": "node dist/server.js",
-    "test:concurrency": "tsx tests/concurrency/oversell.ts"
+    "test:concurrency": "tsx tests/concurrency/oversell.ts",
+    "worker": "tsx watch src/worker.ts",
+    "smoke": "tsx tests/smoke/book-and-pay.ts"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
     "bcryptjs": "^3.0.3",
+    "bullmq": "^6.7.13",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
+    "ioredis": "^6.1.1",
     "jsonwebtoken": "^9.0.3",
     "pg": "^8.23.1",
     "zod": "^4.6.7"
