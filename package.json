@@ -10,7 +10,8 @@
     "migrate": "tsx src/db/migrate.ts",
     "start": "node dist/server.js",
     "test:concurrency": "tsx tests/concurrency/oversell.ts",
-    "worker": "tsx watch src/worker.ts"
+    "worker": "tsx watch src/worker.ts",
+    "smoke": "tsx tests/smoke/book-and-pay.ts"
   },
   "keywords": [],
   "author": "",
