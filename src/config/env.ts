@@ -9,6 +9,8 @@ function required(name: string): string {
 export const env = {
   port: Number(process.env.PORT ?? 3000),
   rateLimitEnabled: process.env.RATE_LIMIT_ENABLED !== "false",
+  runWorkersInApi: process.env.RUN_WORKERS_IN_API === "true",
+  trustProxy: Number(process.env.TRUST_PROXY ?? 0),
   databaseUrl:
     process.env.DATABASE_URL ??
     "postgres://booking:booking@localhost:5432/booking",
