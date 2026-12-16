@@ -1,4 +1,6 @@
 import express from "express";
+import swaggerUi from "swagger-ui-express";
+import { openApiSpec } from "./docs.js";
 import { env } from "./config/env.js";
 import { pool } from "./config/db.js";
 import { errorHandler } from "./middleware/errorHandler.js";
@@ -21,7 +23,10 @@ app.get("/health", async (_req, res) => {
     res.status(503).json({ status: "error", db: "down" });
   }
 });
-
+app.get("/openapi.json", (_req, res) => {
+  res.json(openApiSpec);
+});
+app.use("/docs", swaggerUi.serve, swaggerUi.setup(openApiSpec, { customSiteTitle: "Event Booking API" }));
 app.use(globalLimiter);
 app.use("/auth", authRouter);
 app.use("/events", eventsRouter);
